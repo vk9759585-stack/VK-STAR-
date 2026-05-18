@@ -1,0 +1,81 @@
+{
+  "entities": {
+    "Table": {
+      "title": "Table",
+      "description": "Represents a dining table in the restaurant.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "status": { "type": "string", "enum": ["available", "occupied", "needs-cleaning"] },
+        "currentBillId": { "type": "string" }
+      },
+      "required": ["id", "label", "status"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "A menu category.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" }
+      },
+      "required": ["name"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "A dish or item on the menu.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "price": { "type": "number" },
+        "category": { "type": "string" },
+        "image": { "type": "string", "description": "Base64 encoded image or URL." },
+        "description": { "type": "string" },
+        "isRecommended": { "type": "boolean" },
+        "customizations": { "type": "array" }
+      },
+      "required": ["id", "name", "price", "category"]
+    },
+    "Bill": {
+      "title": "Bill",
+      "description": "An invoice for a dining session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "tableId": { "type": "string" },
+        "items": { "type": "array" },
+        "status": { "type": "string", "enum": ["open", "paid"] },
+        "subtotal": { "type": "number" },
+        "total": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "paidAt": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerId": { "type": "string" }
+      },
+      "required": ["id", "tableId", "items", "status", "subtotal", "total", "createdAt"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "Restaurant configuration and branding.",
+      "type": "object",
+      "properties": {
+        "restaurantName": { "type": "string" },
+        "tagline": { "type": "string" },
+        "address": { "type": "string" },
+        "upiId": { "type": "string" },
+        "logoUrl": { "type": "string" },
+        "currency": { "type": "string" },
+        "footerText": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "/tables/{tableId}": { "schema": "Table", "description": "Restaurant tables state." },
+    "/categories/{categoryId}": { "schema": "Category", "description": "Menu categories." },
+    "/menu/{menuItemId}": { "schema": "MenuItem", "description": "Menu items catalog." },
+    "/bills/{billId}": { "schema": "Bill", "description": "Bill records." },
+    "/settings/config": { "schema": "Settings", "description": "Global restaurant settings." }
+  }
+}
