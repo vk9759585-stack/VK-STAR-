@@ -19,7 +19,7 @@ export function Receipt({ bill, settings, onClose, isHistorical = false }: Recei
   const restaurantName = settings?.restaurantName || 'Resto Bill';
   const tagline = settings?.tagline || 'Family Restaurant';
   const address = settings?.address || 'Tarkulwa 274408';
-  const footerText = settings?.footerText || 'THANK YOU FOR DINING WITH RESTO BILL';
+  const footerText = settings?.footerText || `THANK YOU FOR DINING WITH ${restaurantName.toUpperCase()}`;
 
   const [showPrintOptions, setShowPrintOptions] = useState(false);
   const guestName = bill.customerName || '';
@@ -307,7 +307,7 @@ export function Receipt({ bill, settings, onClose, isHistorical = false }: Recei
         try {
           await navigator.share({
             files: [file],
-            title: 'Resto Bill Receipt',
+            title: `${restaurantName} Receipt`,
           });
         } catch (err: any) {
           if (err.name !== 'AbortError') {

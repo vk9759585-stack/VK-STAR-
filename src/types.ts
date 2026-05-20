@@ -51,6 +51,8 @@ export interface Table {
   label: string;
   status: 'available' | 'occupied' | 'needs-cleaning';
   currentBillId?: string;
+  assistanceRequest?: 'waiter' | 'water' | 'bill' | null;
+  assistanceClearedAt?: number;
 }
 
 export interface Settings {

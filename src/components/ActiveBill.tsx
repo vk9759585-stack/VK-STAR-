@@ -1,5 +1,5 @@
 import { Bill, MenuItem, CustomizationOption, OrderItem, Settings } from '../types';
-import { Plus, Minus, ReceiptText, CreditCard, ChevronRight, Settings2, QrCode, IndianRupee, X, Check, Printer, FileText, Sparkles, Pencil, Phone, Calendar, MessageSquare, ShieldCheck, Users, Calculator, Image as ImageIcon } from 'lucide-react';
+import { Plus, Minus, ReceiptText, CreditCard, ChevronRight, Settings2, QrCode, IndianRupee, X, Check, Printer, FileText, Sparkles, Pencil, Phone, Calendar, MessageSquare, ShieldCheck, Users, Calculator, Image as ImageIcon, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useState, useEffect, ChangeEvent } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -16,6 +16,7 @@ interface ActiveBillProps {
   onUpdateCustomizations: (itemId: string, customizations: CustomizationOption[]) => void;
   onPay: (method: 'cash' | 'upi' | 'card') => void;
   onPrint?: () => void;
+  isMobile?: boolean;
 }
 
 interface QuantityInputProps {
@@ -54,7 +55,7 @@ function QuantityInput({ value, onChange }: QuantityInputProps) {
   );
 }
 
-export function ActiveBill({ bill, menu, settings, onUpdateQuantity, onSetQuantity, onUpdateCustomizations, onUpdateCustomerInfo, onAddItem, onPay, onPrint }: ActiveBillProps) {
+export function ActiveBill({ bill, menu, settings, onUpdateQuantity, onSetQuantity, onUpdateCustomizations, onUpdateCustomerInfo, onAddItem, onPay, onPrint, isMobile = false }: ActiveBillProps) {
   const CURRENCY_SYMBOL = settings?.currency || '₹';
   const UPI_ID = settings?.upiId || 'Q892750370@ybl';
   const [showSettings, setShowSettings] = useState(false);
@@ -82,6 +83,18 @@ export function ActiveBill({ bill, menu, settings, onUpdateQuantity, onSetQuanti
   const [selectedItemForOptions, setSelectedItemForOptions] = useState<MenuItem | null>(null);
   const [editingBillItemId, setEditingBillItemId] = useState<string | null>(null);
   const [activeCustomizations, setActiveCustomizations] = useState<CustomizationOption[]>([]);
+
+  const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
+  const [verificationStatus, setVerificationStatus] = useState('');
+  const [paymentError, setPaymentError] = useState(false);
+  const [failedReason, setFailedReason] = useState('');
+  const [showFinalPaymentConfirm, setShowFinalPaymentConfirm] = useState(false);
+  const [methodToFinalize, setMethodToFinalize] = useState<'cash' | 'upi' | 'card' | null>(null);
+
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'cash' | 'upi' | 'card' | null>(null);
+
+  const [showMobileConfirm, setShowMobileConfirm] = useState(false);
+  const [mobileMethodToConfirm, setMobileMethodToConfirm] = useState<'cash' | 'upi' | 'card' | null>(null);
 
   useEffect(() => {
     if (bill && bill.items.length > 0) {
@@ -198,7 +211,7 @@ export function ActiveBill({ bill, menu, settings, onUpdateQuantity, onSetQuanti
       return text;
     }).join('\n');
 
-    const content = `Resto Bill\n` +
+    const content = `${settings?.restaurantName || 'Resto Bill'}\n` +
       `==========================\n` +
       `Bill ID: ${bill.id.toUpperCase()}\n` +
       `Table: ${bill.tableId.split('-')[1]}\n` +
@@ -225,9 +238,152 @@ export function ActiveBill({ bill, menu, settings, onUpdateQuantity, onSetQuanti
     URL.revokeObjectURL(url);
   };
 
+  const handleConfirmPayment = (method: 'cash' | 'upi' | 'card', bypassMobileConfirm = false) => {
+    if (isMobile && !bypassMobileConfirm) {
+      setMobileMethodToConfirm(method);
+      setShowMobileConfirm(true);
+      return;
+    }
+
+    setVerificationStatus('Connecting to secure gateway...');
+    setIsVerifyingPayment(true);
+    setPaymentError(false);
+    setFailedReason('');
+    setConfirmingMethod(null);
+    setShowPaymentSelector(false);
+
+    // Simulation steps
+    const steps = [
+      { msg: 'Validating billing amount...', delay: 800 },
+      { msg: 'Requesting authorization...', delay: 1600 },
+      { msg: 'Verifying with bank...', delay: 2400 },
+      { msg: 'Finalizing transaction...', delay: 3200 }
+    ];
+
+    // 20% chance of failure for simulation
+    const willFail = Math.random() < 0.2;
+    const failureStepIndex = willFail ? Math.floor(Math.random() * 3) : -1;
+
+    steps.forEach((step, index) => {
+      setTimeout(() => {
+        if (paymentError) return;
+
+        if (index === failureStepIndex) {
+          setPaymentError(true);
+          setFailedReason(
+            method === 'card' 
+              ? 'There was a problem completing your transaction using VISA •••• 1376. Please try again.'
+              : 'Connection Timeout. Please check your network and try again.'
+          );
+          setVerificationStatus('Transaction Failed');
+          return;
+        }
+
+        setVerificationStatus(step.msg);
+        if (index === steps.length - 1) {
+          setTimeout(() => {
+            setIsVerifyingPayment(false);
+            onPay(method);
+          }, 800);
+        }
+      }, step.delay);
+    });
+  };
+
   return (
     <div className="flex flex-col h-full bg-white rounded-3xl shadow-xl overflow-hidden border border-gray-100 relative">
       <AnimatePresence>
+        {isVerifyingPayment && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl"
+          >
+            <motion.div
+              initial={{ scale: 0.9, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              className="bg-white rounded-[3rem] p-10 flex flex-col items-center max-w-sm w-full shadow-2xl relative overflow-hidden"
+            >
+              <div className="absolute top-0 left-0 w-full h-1.5 bg-gray-100">
+                <motion.div 
+                  initial={{ width: 0 }}
+                  animate={{ width: '100%' }}
+                  transition={{ duration: 3.5, ease: "linear" }}
+                  className={`h-full shadow-[0_0_10px_rgba(249,115,22,0.5)] ${paymentError ? 'bg-red-500' : 'bg-orange-500'}`}
+                />
+              </div>
+
+              <div className="relative mb-8">
+                <motion.div
+                  animate={{ 
+                    scale: paymentError ? 1 : [1, 1.1, 1],
+                    rotate: paymentError ? 0 : [0, 5, -5, 0]
+                  }}
+                  transition={{ repeat: Infinity, duration: 2 }}
+                  className={`w-24 h-24 rounded-[2rem] flex items-center justify-center transition-colors ${paymentError ? 'bg-red-100 text-red-600' : 'bg-orange-100 text-orange-600'}`}
+                >
+                  {paymentError ? <X size={48} strokeWidth={3} /> : <ShieldCheck size={48} />}
+                </motion.div>
+                {!paymentError && (
+                  <motion.div
+                    animate={{ rotate: 360 }}
+                    transition={{ repeat: Infinity, duration: 3, ease: "linear" }}
+                    className="absolute inset-[-10px] border-4 border-dashed border-orange-200 rounded-[2.5rem]"
+                  />
+                )}
+              </div>
+
+              <h3 className={`font-display font-black text-2xl mb-2 italic ${paymentError ? 'text-red-600' : 'text-[#1A1A1A]'}`}>
+                {paymentError ? 'Payment Failed' : 'Security Check'}
+              </h3>
+              
+              <div className="flex flex-col items-center gap-2 mb-6">
+                <p className={`text-center text-[11px] font-bold uppercase tracking-widest ${paymentError ? 'text-red-400' : 'text-gray-400'}`}>
+                   {verificationStatus}
+                </p>
+                {paymentError && (
+                   <p className="text-center text-xs font-medium text-gray-500 px-4 leading-relaxed mt-2">
+                     {failedReason}
+                   </p>
+                )}
+              </div>
+
+              {paymentError ? (
+                <div className="w-full space-y-3">
+                  <button
+                    onClick={() => handleConfirmPayment(methodToFinalize || 'card')}
+                    className="w-full py-4 bg-orange-500 text-white rounded-2xl font-black text-[10px] tracking-[0.2em] uppercase hover:bg-orange-600 transition-all active:scale-95 shadow-lg shadow-orange-200"
+                  >
+                    Try Again
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsVerifyingPayment(false);
+                      setPaymentError(false);
+                    }}
+                    className="w-full py-4 bg-gray-50 text-gray-400 rounded-2xl font-black text-[10px] tracking-[0.2em] uppercase hover:bg-gray-100 hover:text-gray-600 transition-all active:scale-95 italic"
+                  >
+                    Cancel Verification
+                  </button>
+                </div>
+              ) : (
+                <div className="w-full space-y-3">
+                  <div className="flex justify-between items-center p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Amount</span>
+                    <span className="font-display font-black text-lg text-orange-600">{CURRENCY_SYMBOL}{bill.total.toFixed(2)}</span>
+                  </div>
+                </div>
+              )}
+
+              {!paymentError && (
+                <p className="mt-8 text-[9px] text-gray-400 font-medium text-center leading-relaxed">
+                  Please keep this screen open. Verifying transaction with encrypted bank connection...
+                </p>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
 
         {showSplitModal && (
           <div className="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
@@ -516,79 +672,137 @@ export function ActiveBill({ bill, menu, settings, onUpdateQuantity, onSetQuanti
         {showPaymentSelector && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
             <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              className="bg-white rounded-[3rem] p-8 flex flex-col items-center max-w-sm w-full shadow-2xl"
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="bg-white rounded-[3rem] p-10 flex flex-col items-center max-w-sm w-full shadow-2xl relative border border-gray-100"
             >
-              <h3 className="font-display font-bold text-xl mb-1 text-[#1A1A1A]">Settle Bill</h3>
-              <p className="text-sm text-gray-400 mb-8 font-mono">Table {bill.tableId.split('-')[1]} • {CURRENCY_SYMBOL}{bill.total.toFixed(2)}</p>
-              
-              <div className="w-full space-y-3 mb-8">
-                <button
-                  onClick={() => {
-                    setConfirmingMethod('upi');
-                    setShowPaymentSelector(false);
-                  }}
-                  className="w-full p-6 bg-orange-50 border-2 border-orange-200 rounded-[2rem] flex items-center justify-between group hover:bg-orange-100 transition-all active:scale-[0.98]"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-orange-500 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-orange-200">
-                      <QrCode size={24} />
-                    </div>
-                    <div className="text-left">
-                      <p className="font-bold text-[#1A1A1A]">Online Payment</p>
-                      <p className="text-[10px] text-orange-600 font-bold uppercase tracking-widest">Via UPI QR Code</p>
-                    </div>
-                  </div>
-                  <ChevronRight size={20} className="text-orange-400 group-hover:translate-x-1 transition-transform" />
-                </button>
-
-                <button
-                  onClick={() => {
-                    onPay('cash');
-                    setShowPaymentSelector(false);
-                  }}
-                  className="w-full p-6 bg-gray-50 border-2 border-transparent hover:border-gray-200 rounded-[2rem] flex items-center justify-between group transition-all active:scale-[0.98]"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-[#1A1A1A] text-white rounded-2xl flex items-center justify-center">
-                      <IndianRupee size={24} />
-                    </div>
-                    <div className="text-left">
-                      <p className="font-bold text-[#1A1A1A]">Cash</p>
-                      <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Hand over cash</p>
-                    </div>
-                  </div>
-                  <ChevronRight size={20} className="text-gray-300 group-hover:translate-x-1 transition-transform" />
-                </button>
-
-                <button
-                onClick={() => {
-                  setConfirmingMethod('card');
-                  setShowPaymentSelector(false);
-                }}
-                className="w-full p-6 bg-gray-50 border-2 border-transparent hover:border-gray-200 rounded-[2rem] flex items-center justify-between group transition-all active:scale-[0.98]"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-[#1A1A1A] text-white rounded-2xl flex items-center justify-center">
-                    <CreditCard size={24} />
-                  </div>
-                  <div className="text-left">
-                    <p className="font-bold text-[#1A1A1A]">Card</p>
-                    <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Swipe or Tap</p>
-                  </div>
-                </div>
-                <ChevronRight size={20} className="text-gray-300 group-hover:translate-x-1 transition-transform" />
-              </button>
+              <div className="w-16 h-16 bg-orange-50 rounded-[1.5rem] flex items-center justify-center text-orange-600 mb-6 shadow-inner">
+                <ReceiptText size={32} />
               </div>
               
-              <button
-                onClick={() => setShowPaymentSelector(false)}
-                className="text-gray-400 font-bold text-[10px] tracking-widest uppercase hover:text-gray-600 transition-colors"
-              >
-                Cancel and Review Bill
-              </button>
+              <h3 className="font-display font-black text-2xl mb-1 text-[#1A1A1A] italic">Settle Bill</h3>
+              <p className="text-sm text-gray-400 mb-8 font-mono">Table {bill.tableId.split('-')[1]} • {CURRENCY_SYMBOL}{bill.total.toFixed(2)}</p>
+              
+              <div className="grid grid-cols-3 gap-3 w-full mb-10">
+                {/* UPI Option */}
+                <button
+                  onClick={() => setSelectedPaymentMethod('upi')}
+                  className={`
+                    flex flex-col items-center gap-3 p-4 rounded-2xl border-2 transition-all duration-300 group relative
+                    ${selectedPaymentMethod === 'upi' 
+                      ? 'bg-orange-50 border-orange-500 shadow-lg shadow-orange-100' 
+                      : 'bg-gray-50 border-transparent hover:border-gray-200'
+                    }
+                  `}
+                >
+                  <div className={`
+                    w-12 h-12 rounded-xl flex items-center justify-center transition-all
+                    ${selectedPaymentMethod === 'upi' ? 'bg-orange-500 text-white' : 'bg-white text-orange-400 group-hover:text-orange-500'}
+                  `}>
+                    <QrCode size={24} />
+                  </div>
+                  <span className={`text-[10px] font-black uppercase tracking-tighter ${selectedPaymentMethod === 'upi' ? 'text-orange-600' : 'text-gray-400'}`}>UPI</span>
+                  {selectedPaymentMethod === 'upi' && (
+                    <motion.div layoutId="payment-tick" className="absolute -top-2 -right-2 w-5 h-5 bg-orange-500 text-white rounded-full flex items-center justify-center shadow-md">
+                      <Check size={12} strokeWidth={4} />
+                    </motion.div>
+                  )}
+                </button>
+
+                {/* Card Option */}
+                <button
+                  onClick={() => setSelectedPaymentMethod('card')}
+                  className={`
+                    flex flex-col items-center gap-3 p-4 rounded-2xl border-2 transition-all duration-300 group relative
+                    ${selectedPaymentMethod === 'card' 
+                      ? 'bg-blue-50 border-blue-500 shadow-lg shadow-blue-100' 
+                      : 'bg-gray-50 border-transparent hover:border-gray-200'
+                    }
+                  `}
+                >
+                  <div className={`
+                    w-12 h-12 rounded-xl flex items-center justify-center transition-all
+                    ${selectedPaymentMethod === 'card' ? 'bg-blue-500 text-white' : 'bg-white text-blue-400 group-hover:text-blue-500'}
+                  `}>
+                    <CreditCard size={24} />
+                  </div>
+                  <span className={`text-[10px] font-black uppercase tracking-tighter ${selectedPaymentMethod === 'card' ? 'text-blue-600' : 'text-gray-400'}`}>Card</span>
+                  {selectedPaymentMethod === 'card' && (
+                    <motion.div layoutId="payment-tick" className="absolute -top-2 -right-2 w-5 h-5 bg-blue-500 text-white rounded-full flex items-center justify-center shadow-md">
+                      <Check size={12} strokeWidth={4} />
+                    </motion.div>
+                  )}
+                </button>
+
+                {/* Cash Option */}
+                <button
+                  onClick={() => setSelectedPaymentMethod('cash')}
+                  className={`
+                    flex flex-col items-center gap-3 p-4 rounded-2xl border-2 transition-all duration-300 group relative
+                    ${selectedPaymentMethod === 'cash' 
+                      ? 'bg-emerald-50 border-emerald-500 shadow-lg shadow-emerald-100' 
+                      : 'bg-gray-50 border-transparent hover:border-gray-200'
+                    }
+                  `}
+                >
+                  <div className={`
+                    w-12 h-12 rounded-xl flex items-center justify-center transition-all
+                    ${selectedPaymentMethod === 'cash' ? 'bg-emerald-500 text-white' : 'bg-white text-emerald-400 group-hover:text-emerald-500'}
+                  `}>
+                    <IndianRupee size={24} />
+                  </div>
+                  <span className={`text-[10px] font-black uppercase tracking-tighter ${selectedPaymentMethod === 'cash' ? 'text-emerald-600' : 'text-gray-400'}`}>Cash</span>
+                  {selectedPaymentMethod === 'cash' && (
+                    <motion.div layoutId="payment-tick" className="absolute -top-2 -right-2 w-5 h-5 bg-emerald-500 text-white rounded-full flex items-center justify-center shadow-md">
+                      <Check size={12} strokeWidth={4} />
+                    </motion.div>
+                  )}
+                </button>
+              </div>
+
+              <div className="w-full space-y-4">
+                <button
+                  disabled={!selectedPaymentMethod}
+                  onClick={() => {
+                    if (selectedPaymentMethod === 'card' || selectedPaymentMethod === 'upi') {
+                      setConfirmingMethod(selectedPaymentMethod);
+                      setShowPaymentSelector(false);
+                      setSelectedPaymentMethod(null);
+                    } else if (selectedPaymentMethod === 'cash') {
+                      setMethodToFinalize('cash');
+                      handleConfirmPayment('cash');
+                      setSelectedPaymentMethod(null);
+                    }
+                  }}
+                  className={`
+                    w-full py-5 rounded-[2rem] font-black text-[11px] tracking-[0.25em] uppercase transition-all shadow-xl active:scale-95 flex items-center justify-center gap-3
+                    ${selectedPaymentMethod 
+                      ? 'bg-orange-500 text-white shadow-orange-200' 
+                      : 'bg-gray-100 text-gray-300 shadow-none cursor-not-allowed'
+                    }
+                  `}
+                >
+                  {selectedPaymentMethod ? 'Initiate Payment' : 'Select Method'}
+                  <ChevronRight size={16} strokeWidth={3} className={selectedPaymentMethod ? 'translate-x-0' : 'translate-x-[-4px] opacity-0'} />
+                </button>
+
+                <button
+                  onClick={() => {
+                    setShowPaymentSelector(false);
+                    setSelectedPaymentMethod(null);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 text-gray-400 font-black text-[9px] tracking-[0.2em] uppercase hover:text-gray-600 transition-colors py-2"
+                >
+                  <X size={14} className="group-hover:rotate-90 transition-transform" />
+                  Discard and Review
+                </button>
+              </div>
+
+              <div className="mt-8 flex items-center gap-2 px-4 py-2 bg-gray-50 rounded-full border border-gray-100">
+                <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Secure Encrypted Gateway</span>
+              </div>
             </motion.div>
           </div>
         )}
@@ -674,8 +888,8 @@ export function ActiveBill({ bill, menu, settings, onUpdateQuantity, onSetQuanti
 
               <button
                 onClick={() => {
-                  onPay('card');
-                  setConfirmingMethod(null);
+                  setMethodToFinalize('card');
+                  handleConfirmPayment('card');
                 }}
                 disabled={!cardDetails.number || !cardDetails.mobile || isProcessingCard}
                 className="w-full py-4 bg-orange-500 text-white rounded-2xl font-black text-[10px] tracking-[0.2em] uppercase hover:bg-orange-600 transition-all active:scale-95 shadow-lg shadow-orange-200 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -736,7 +950,7 @@ export function ActiveBill({ bill, menu, settings, onUpdateQuantity, onSetQuanti
                   {CURRENCY_SYMBOL}{bill.total.toFixed(2)}
                 </div>
                 <div className="flex flex-col items-center gap-1">
-                  <p className="text-[9px] font-bold text-gray-500 uppercase tracking-tighter">Payee: Resto Bill</p>
+                  <p className="text-[9px] font-bold text-gray-500 uppercase tracking-tighter">Payee: {settings?.restaurantName || 'Restaurant'}</p>
                   <button 
                     onClick={() => {
                       navigator.clipboard.writeText(UPI_ID);
@@ -751,12 +965,55 @@ export function ActiveBill({ bill, menu, settings, onUpdateQuantity, onSetQuanti
               <div className="w-full space-y-3">
                 <button
                   onClick={() => {
-                    onPay('upi');
-                    setConfirmingMethod(null);
+                    setMethodToFinalize('upi');
+                    handleConfirmPayment('upi');
                   }}
                   className="w-full py-4 bg-orange-500 text-white rounded-2xl font-black text-[10px] tracking-[0.2em] uppercase hover:bg-orange-600 transition-all active:scale-95 shadow-lg shadow-orange-200"
                 >
                   Confirm & Finalize
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
+        {showMobileConfirm && mobileMethodToConfirm && (
+          <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="bg-white rounded-[2.5rem] p-8 max-w-sm w-full shadow-2xl relative border border-gray-100 flex flex-col items-center text-center"
+            >
+              <div className="w-16 h-16 bg-orange-50 rounded-3xl flex items-center justify-center text-orange-500 mb-6 font-semibold">
+                <AlertTriangle size={32} />
+              </div>
+              
+              <h3 className="font-display font-black text-2xl text-[#1A1A1A] italic mb-2">Confirm Payment?</h3>
+              <p className="text-sm text-gray-500 font-medium leading-relaxed mb-6">
+                Are you sure you want to finalize the payment of <strong className="text-[#1A1A1A] font-bold">{CURRENCY_SYMBOL}{bill.total.toFixed(2)}</strong> for Table <strong className="text-[#1A1A1A] font-semibold">{bill.tableId.split('-')[1]}</strong> via <strong className="text-orange-500 font-bold uppercase">{mobileMethodToConfirm}</strong>?
+              </p>
+
+              <div className="w-full space-y-3">
+                <button
+                  onClick={() => {
+                    const method = mobileMethodToConfirm;
+                    setShowMobileConfirm(false);
+                    setMobileMethodToConfirm(null);
+                    handleConfirmPayment(method, true);
+                  }}
+                  className="w-full py-4 bg-orange-500 text-white rounded-2xl font-black text-[10px] tracking-[0.2em] uppercase hover:bg-orange-600 transition-all active:scale-95 shadow-lg shadow-orange-200"
+                >
+                  Yes, Confirm & Pay
+                </button>
+                <button
+                  onClick={() => {
+                    setShowMobileConfirm(false);
+                    setMobileMethodToConfirm(null);
+                  }}
+                  className="w-full py-4 bg-gray-50 text-gray-400 rounded-2xl font-black text-[10px] tracking-[0.2em] uppercase hover:bg-gray-100 hover:text-gray-600 transition-all active:scale-95 italic"
+                >
+                  No, Cancel
                 </button>
               </div>
             </motion.div>

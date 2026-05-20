@@ -6,7 +6,8 @@ import { MenuGrid } from './components/MenuGrid';
 import { ActiveBill } from './components/ActiveBill';
 import { Receipt } from './components/Receipt';
 import { MenuManager } from './components/MenuManager';
-import { ChefHat, History, LayoutDashboard, Settings as SettingsIcon, LogOut, ChevronLeft, Lock, AlertTriangle, Trash2, Wifi, WifiOff, X } from 'lucide-react';
+import { CustomerDashboard } from './components/CustomerDashboard';
+import { ChefHat, History, LayoutDashboard, Settings as SettingsIcon, LogOut, ChevronLeft, Lock, AlertTriangle, Trash2, Wifi, WifiOff, X, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Toaster, toast } from 'sonner';
 import { Bill } from './types';
@@ -44,7 +45,9 @@ export default function App() {
     clearHistory,
     user,
     loading,
-    isSyncing
+    isSyncing,
+    customerTableId,
+    ownerId
   } = useBistroState();
 
   const [currentView, setCurrentView] = useState<'floor' | 'history' | 'menu'>('floor');
@@ -55,9 +58,12 @@ export default function App() {
   const [isZenMode, setIsZenMode] = useState(false);
   const [isBillMobileOpen, setIsBillMobileOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [showResetConfirmation, setShowResetConfirmation] = useState(false);
+  const [isEditingRestaurantName, setIsEditingRestaurantName] = useState(false);
+  const [tempRestaurantName, setTempRestaurantName] = useState('');
 
   const isOnline = useOnlineStatus();
 
@@ -148,6 +154,8 @@ export default function App() {
     })
     .sort((a, b) => (b.paidAt || 0) - (a.paidAt || 0));
 
+  const isCustomerMode = !user && !!customerTableId && !!ownerId;
+
   if (loading) {
     return (
       <div className="h-screen w-full flex items-center justify-center bg-[#F8F7F4]">
@@ -162,7 +170,7 @@ export default function App() {
     );
   }
 
-  if (!user) {
+  if (!user && !isCustomerMode) {
     return (
       <div className="h-screen w-full flex items-center justify-center bg-[#F8F7F4] p-6">
         <motion.div 
@@ -170,8 +178,12 @@ export default function App() {
           animate={{ opacity: 1, y: 0 }}
           className="max-w-md w-full bg-white rounded-[2.5rem] p-10 shadow-2xl border border-gray-100 text-center"
         >
-          <div className="w-20 h-20 bg-orange-500 rounded-3xl flex items-center justify-center text-white mx-auto mb-8 shadow-lg shadow-orange-500/20">
-            <Lock size={40} />
+          <div className="w-20 h-20 bg-orange-500 rounded-3xl flex items-center justify-center text-white mx-auto mb-8 shadow-lg shadow-orange-500/20 overflow-hidden shrink-0">
+            {settings?.logoUrl ? (
+              <img src={settings.logoUrl} alt="Logo" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+            ) : (
+              <Lock size={40} />
+            )}
           </div>
           <h1 className="text-3xl font-display font-black text-[#1A1A1A] mb-2 italic">{settings?.restaurantName || 'Resto Bill'}</h1>
           <p className="text-gray-400 font-bold tracking-widest uppercase text-xs mb-8">{settings?.tagline || 'Management System'}</p>
@@ -227,6 +239,26 @@ export default function App() {
     );
   }
 
+  if (isCustomerMode) {
+    return (
+      <CustomerDashboard
+        customerTableId={customerTableId!}
+        ownerId={ownerId!}
+        tables={tables}
+        menu={menu}
+        categories={categories}
+        settings={settings}
+        addItemToBill={addItemToBill}
+        updateItemQuantity={updateItemQuantity}
+        setItemQuantity={setItemQuantity}
+        updateItemCustomizations={updateItemCustomizations}
+        updateCustomerName={updateCustomerName}
+        payBill={payBill}
+        bills={bills}
+      />
+    );
+  }
+
   return (
     <div className={`flex h-screen overflow-hidden bg-[#F8F7F4] ${isZenMode ? 'zen-mode' : ''}`}>
       <Toaster position="top-center" richColors />
@@ -240,9 +272,49 @@ export default function App() {
               <ChefHat size={24} />
             )}
           </div>
-          <div className="truncate">
-            <h1 className="font-display font-black text-xl italic tracking-tight">{settings?.restaurantName || 'Resto Bill'}</h1>
-            <p className="text-[10px] text-gray-400 font-bold tracking-widest uppercase">{settings?.tagline || 'Family Restaurant'}</p>
+          <div className="truncate flex-grow">
+            {isEditingRestaurantName ? (
+              <div className="flex items-center gap-1 group">
+                <input
+                  autoFocus
+                  className="bg-gray-50 border border-orange-200 rounded px-2 py-1 text-sm font-bold w-full outline-none focus:ring-1 focus:ring-orange-500"
+                  value={tempRestaurantName}
+                  onChange={(e) => setTempRestaurantName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      updateSettings({ restaurantName: tempRestaurantName });
+                      setIsEditingRestaurantName(false);
+                      toast.success('Restaurant name updated');
+                    }
+                    if (e.key === 'Escape') setIsEditingRestaurantName(false);
+                  }}
+                />
+                <button 
+                  onClick={() => {
+                    updateSettings({ restaurantName: tempRestaurantName });
+                    setIsEditingRestaurantName(false);
+                    toast.success('Restaurant name updated');
+                  }}
+                  className="p-1 text-green-600 hover:bg-green-50 rounded transition-colors"
+                >
+                  <Check size={14} />
+                </button>
+              </div>
+            ) : (
+              <div 
+                className="group cursor-pointer relative" 
+                onClick={() => {
+                  setTempRestaurantName(settings?.restaurantName || 'Resto Bill');
+                  setIsEditingRestaurantName(true);
+                }}
+              >
+                <h1 className="font-display font-black text-xl italic tracking-tight group-hover:text-orange-600 transition-colors">{settings?.restaurantName || 'Resto Bill'}</h1>
+                <p className="text-[10px] text-gray-400 font-bold tracking-widest uppercase">{settings?.tagline || 'Family Restaurant'}</p>
+                <div className="absolute -right-2 top-0 opacity-0 group-hover:opacity-100 transition-opacity bg-orange-100 text-orange-600 p-1 rounded-md scale-75">
+                  <SettingsIcon size={12} />
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -310,10 +382,17 @@ export default function App() {
                 <ChevronLeft size={20} />
               </button>
             )}
-            <div className="lg:hidden w-8 h-8 bg-[#1A1A1A] rounded-lg flex items-center justify-center text-white">
-              <ChefHat size={18} />
+            <div className="lg:hidden w-8 h-8 bg-[#1A1A1A] rounded-lg flex items-center justify-center text-white overflow-hidden shrink-0">
+              {settings?.logoUrl ? (
+                <img src={settings.logoUrl} alt="Logo" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+              ) : (
+                <ChefHat size={18} />
+              )}
             </div>
             <div>
+              <h1 className="text-[9px] font-black text-orange-600 uppercase tracking-widest leading-none mb-0.5 lg:hidden">
+                {settings?.restaurantName || 'Resto Bill'}
+              </h1>
               <h2 className="text-xl lg:text-3xl font-display font-bold text-[#1A1A1A]">
                 {currentView === 'menu' ? 'Menu Management' : currentView === 'history' ? 'Bill History' : 'Restaurant Floor'}
               </h2>
@@ -337,62 +416,139 @@ export default function App() {
             </div>
           </div>
           
-          <button 
-            onClick={() => setShowSettings(true)}
-            className="flex items-center gap-2 lg:gap-4 bg-white p-1 lg:p-2 rounded-xl lg:rounded-2xl shadow-sm border border-white relative overflow-hidden active:scale-95 transition-all hover:bg-gray-50 cursor-pointer"
-          >
+          <div className="relative">
+            <button 
+              onClick={() => setShowProfileDropdown(!showProfileDropdown)}
+              className="flex items-center gap-2 lg:gap-4 bg-white p-1 lg:p-2 rounded-xl lg:rounded-2xl shadow-sm border border-white relative overflow-hidden active:scale-95 transition-all hover:bg-gray-50 cursor-pointer"
+            >
+              <AnimatePresence>
+                {!isOnline && (
+                  <motion.div
+                    key="offline-status"
+                    initial={{ opacity: 0, scale: 0.5 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.5 }}
+                    className="flex items-center gap-2 px-3 py-1 bg-red-50 text-red-600 rounded-lg text-[10px] font-black uppercase tracking-widest border border-red-100"
+                  >
+                    <WifiOff size={14} />
+                    <span>Offline</span>
+                  </motion.div>
+                )}
+                {isOnline && (
+                  <motion.div
+                    key="online-status"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    className="hidden sm:flex items-center gap-2 px-3 py-1 bg-green-50 text-green-600 rounded-lg text-[10px] font-black uppercase tracking-widest border border-green-100"
+                  >
+                    <Wifi size={14} />
+                    <span>Live</span>
+                  </motion.div>
+                )}
+                {isSyncing && (
+                  <motion.div
+                    key="syncing-indicator"
+                    animate={{ rotate: 360 }}
+                    transition={{ repeat: Infinity, duration: 2, ease: "linear" }}
+                    className="p-1.5 bg-orange-50 text-orange-500 rounded-full border border-orange-100 shadow-sm"
+                    title="Syncing pending changes..."
+                  >
+                    <RefreshCcw size={12} />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              <div className="hidden sm:block px-4 py-1 lg:py-2 text-right">
+                <p className="text-[8px] lg:text-[10px] text-gray-400 font-bold uppercase tracking-widest">Shift Manager</p>
+                <p className="text-xs lg:text-sm font-bold truncate max-w-[150px]">
+                  {user.displayName || user.email}
+                </p>
+              </div>
+              <div className="w-8 h-8 lg:w-10 lg:h-10 rounded-lg lg:rounded-xl bg-orange-100 flex items-center justify-center text-orange-600 overflow-hidden shrink-0">
+                 {user.photoURL ? (
+                   <img src={user.photoURL} alt="User" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                 ) : (
+                   <span className="text-[10px] lg:text-xs font-black">
+                     {user.displayName?.split(' ').map(n => n[0]).join('') || '??'}
+                   </span>
+                 )}
+              </div>
+            </button>
+
+            {showProfileDropdown && (
+              <div 
+                className="fixed inset-0 z-[70]"
+                onClick={() => setShowProfileDropdown(false)}
+              />
+            )}
+
             <AnimatePresence>
-              {!isOnline && (
+              {showProfileDropdown && (
                 <motion.div
-                  key="offline-status"
-                  initial={{ opacity: 0, scale: 0.5 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.5 }}
-                  className="flex items-center gap-2 px-3 py-1 bg-red-50 text-red-600 rounded-lg text-[10px] font-black uppercase tracking-widest border border-red-100"
+                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                  transition={{ duration: 0.15 }}
+                  className="absolute right-0 mt-2 w-72 bg-white rounded-3xl shadow-2xl border border-gray-100 p-4 z-[80] overflow-hidden flex flex-col space-y-4"
                 >
-                  <WifiOff size={14} />
-                  <span>Offline</span>
-                </motion.div>
-              )}
-              {isOnline && (
-                <motion.div
-                  key="online-status"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="hidden sm:flex items-center gap-2 px-3 py-1 bg-green-50 text-green-600 rounded-lg text-[10px] font-black uppercase tracking-widest border border-green-100"
-                >
-                  <Wifi size={14} />
-                  <span>Live</span>
-                </motion.div>
-              )}
-              {isSyncing && (
-                <motion.div
-                  key="syncing-indicator"
-                  animate={{ rotate: 360 }}
-                  transition={{ repeat: Infinity, duration: 2, ease: "linear" }}
-                  className="p-1.5 bg-orange-50 text-orange-500 rounded-full border border-orange-100 shadow-sm"
-                  title="Syncing pending changes..."
-                >
-                  <RefreshCcw size={12} />
+                  <div className="flex items-center gap-3 p-2.5 bg-orange-50/50 border border-orange-100/30 rounded-2xl">
+                    <div className="w-11 h-11 rounded-xl bg-[#1A1A1A] flex items-center justify-center text-white overflow-hidden shrink-0">
+                      {settings?.logoUrl ? (
+                        <img src={settings.logoUrl} alt="Restaurant Logo" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                      ) : (
+                        <ChefHat size={18} />
+                      )}
+                    </div>
+                    <div className="truncate flex-grow text-left">
+                      <p className="text-xs font-black text-orange-950 truncate italic">{settings?.restaurantName || 'Resto Bill'}</p>
+                      <p className="text-[9px] text-orange-600/70 font-bold uppercase tracking-widest truncate leading-tight mt-0.5">{settings?.tagline || 'Family Restaurant'}</p>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-gray-100/80 my-1" />
+
+                  <div className="flex items-center gap-3 p-2 bg-gray-50 rounded-2xl">
+                    <div className="w-12 h-12 rounded-xl bg-orange-100 flex items-center justify-center text-orange-600 overflow-hidden shrink-0">
+                      {user.photoURL ? (
+                        <img src={user.photoURL} alt="User Profile" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                      ) : (
+                        <span className="text-sm font-black uppercase">
+                          {user.displayName?.split(' ').map(n => n[0]).join('') || '??'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="truncate flex-grow text-left">
+                      <p className="text-xs font-black text-[#1A1A1A] truncate">{user.displayName || 'Active Manager'}</p>
+                      <p className="text-[10px] text-gray-400 font-medium truncate">{user.email}</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <button 
+                      onClick={() => {
+                        setShowProfileDropdown(false);
+                        setShowSettings(true);
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-3 text-left rounded-2xl text-xs font-bold text-gray-600 hover:text-orange-600 hover:bg-orange-50 transition-all font-sans"
+                    >
+                      <SettingsIcon size={16} />
+                      Restaurant Settings
+                    </button>
+
+                    <button 
+                      onClick={() => {
+                        setShowProfileDropdown(false);
+                        signOut();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-3 text-left rounded-2xl text-xs font-bold text-red-600 hover:bg-red-50 transition-all font-sans"
+                    >
+                      <LogOut size={16} />
+                      Log Out Account
+                    </button>
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
-            <div className="hidden sm:block px-4 py-1 lg:py-2 text-right">
-              <p className="text-[8px] lg:text-[10px] text-gray-400 font-bold uppercase tracking-widest">Shift Manager</p>
-              <p className="text-xs lg:text-sm font-bold truncate max-w-[150px]">
-                {user.displayName || user.email}
-              </p>
-            </div>
-            <div className="w-8 h-8 lg:w-10 lg:h-10 rounded-lg lg:rounded-xl bg-orange-100 flex items-center justify-center text-orange-600 overflow-hidden shrink-0">
-               {user.photoURL ? (
-                 <img src={user.photoURL} alt="User" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-               ) : (
-                 <span className="text-[10px] lg:text-xs font-black">
-                   {user.displayName?.split(' ').map(n => n[0]).join('') || '??'}
-                 </span>
-               )}
-            </div>
-          </button>
+          </div>
         </header>
 
         <div className="flex-grow flex gap-8 p-4 lg:p-10 overflow-hidden relative">
@@ -582,6 +738,7 @@ export default function App() {
                                 setIsBillMobileOpen(false);
                               }}
                               onClean={() => markTableClean(table.id)}
+                              ownerId={user?.uid}
                             />
                           );
                         })}
@@ -697,6 +854,7 @@ export default function App() {
                   onAddItem={(item, customizations) => addItemToBill(activeTableId, item, customizations)}
                   onPay={handlePay}
                   onPrint={() => setShowProforma(true)}
+                  isMobile={true}
                 />
               </div>
             </motion.div>

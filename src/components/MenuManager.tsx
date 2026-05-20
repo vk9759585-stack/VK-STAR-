@@ -524,29 +524,33 @@ export function MenuManager({
                 
                 <div className="space-y-2">
                   {customizations.map((cust, idx) => (
-                    <div key={`cust-row-${idx}`} className="flex items-center gap-2 bg-gray-50 p-2 rounded-xl border border-gray-100">
-                      <input 
-                        className="flex-grow bg-transparent border-none outline-none text-xs font-medium"
-                        placeholder="Option Name (e.g. Extra Cheese)"
-                        value={cust.name}
-                        onChange={e => updateCustomization(idx, { name: e.target.value })}
-                      />
-                      <div className="flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-gray-200">
-                        <span className="text-[10px] text-gray-400">{CURRENCY_SYMBOL}</span>
+                    <div key={`cust-row-${idx}`} className="grid grid-cols-[1fr,100px,40px] items-center gap-2 p-2 bg-gray-50/50 rounded-2xl border border-gray-100 group">
+                      <div className="relative">
+                        <input 
+                          className="w-full px-3 py-2 bg-white border border-gray-100 rounded-xl outline-none focus:border-orange-200 text-xs font-bold text-[#1A1A1A] placeholder:text-gray-300 transition-all"
+                          placeholder="Option Name (e.g. Extra Cheese)"
+                          value={cust.name}
+                          onChange={e => updateCustomization(idx, { name: e.target.value })}
+                        />
+                      </div>
+                      <div className="relative">
+                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 font-bold">{CURRENCY_SYMBOL}</span>
                         <input 
                           type="number"
                           step="0.01"
-                          className="w-12 bg-transparent border-none outline-none text-xs font-mono font-bold text-right"
-                          value={cust.price}
+                          className="w-full pl-5 pr-2 py-2 bg-white border border-gray-100 rounded-xl outline-none focus:border-orange-200 text-xs font-mono font-black text-right text-orange-600 transition-all"
+                          placeholder="0.00"
+                          value={cust.price === 0 ? '' : cust.price}
                           onChange={e => updateCustomization(idx, { price: parseFloat(e.target.value) || 0 })}
                         />
                       </div>
                       <button 
                         type="button"
                         onClick={() => removeCustomization(idx)}
-                        className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-white rounded-lg transition-all"
+                        className="w-10 h-10 flex items-center justify-center text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
+                        title="Remove Option"
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={16} />
                       </button>
                     </div>
                   ))}
@@ -561,38 +565,58 @@ export function MenuManager({
               <div className="md:col-span-2 space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1">Custom Attributes</label>
-                  <button 
-                    type="button" 
-                    onClick={addMetadataRow}
-                    className="flex items-center gap-1.5 text-[10px] font-bold text-orange-600 uppercase tracking-widest hover:text-orange-700"
-                  >
-                    <Plus size={14} />
-                    Add Attribute
-                  </button>
+                  <div className="flex gap-2">
+                    <button 
+                      type="button" 
+                      onClick={() => setMetadataEntries([...metadataEntries, { key: 'Spice Level', value: '' }])}
+                      className="text-[8px] font-black uppercase tracking-widest px-2 py-1 bg-orange-50 text-orange-600 rounded-md hover:bg-orange-100 transition-colors"
+                    >
+                      + Spice
+                    </button>
+                    <button 
+                      type="button" 
+                      onClick={() => setMetadataEntries([...metadataEntries, { key: 'Allergens', value: '' }])}
+                      className="text-[8px] font-black uppercase tracking-widest px-2 py-1 bg-orange-50 text-orange-600 rounded-md hover:bg-orange-100 transition-colors"
+                    >
+                      + Allergens
+                    </button>
+                    <button 
+                      type="button" 
+                      onClick={addMetadataRow}
+                      className="flex items-center gap-1.5 text-[10px] font-bold text-orange-600 uppercase tracking-widest hover:text-orange-700 ml-auto"
+                    >
+                      <Plus size={14} />
+                      Add Attribute
+                    </button>
+                  </div>
                 </div>
                 
                 <div className="space-y-2">
                   {metadataEntries.map((entry, idx) => (
-                    <div key={`meta-row-${idx}`} className="flex items-center gap-2 bg-gray-50 p-2 rounded-xl border border-gray-100">
-                      <input 
-                        className="w-1/3 bg-transparent border-none outline-none text-xs font-bold text-orange-600 placeholder:text-gray-300"
-                        placeholder="Key (e.g. Spice)"
-                        value={entry.key}
-                        onChange={e => updateMetadata(idx, { key: e.target.value })}
-                      />
-                      <div className="w-px h-4 bg-gray-200" />
-                      <input 
-                        className="flex-grow bg-transparent border-none outline-none text-xs font-medium placeholder:text-gray-300"
-                        placeholder="Value (e.g. Extra Hot)"
-                        value={entry.value}
-                        onChange={e => updateMetadata(idx, { value: e.target.value })}
-                      />
+                    <div key={`meta-row-${idx}`} className="grid grid-cols-[1fr,1.5fr,40px] items-center gap-2 p-2 bg-gray-50/50 rounded-2xl border border-gray-100 group">
+                      <div className="relative">
+                        <input 
+                          className="w-full px-3 py-2 bg-white border border-gray-100 rounded-xl outline-none focus:border-orange-200 text-xs font-black text-orange-600 placeholder:text-gray-300 transition-all uppercase tracking-tighter"
+                          placeholder="Key (e.g. Spice)"
+                          value={entry.key}
+                          onChange={e => updateMetadata(idx, { key: e.target.value })}
+                        />
+                      </div>
+                      <div className="relative">
+                        <input 
+                          className="w-full px-3 py-2 bg-white border border-gray-100 rounded-xl outline-none focus:border-orange-200 text-xs font-bold text-[#1A1A1A] placeholder:text-gray-300 transition-all"
+                          placeholder="Value (e.g. Extra Hot)"
+                          value={entry.value}
+                          onChange={e => updateMetadata(idx, { value: e.target.value })}
+                        />
+                      </div>
                       <button 
                         type="button"
                         onClick={() => removeMetadata(idx)}
-                        className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-white rounded-lg transition-all"
+                        className="w-10 h-10 flex items-center justify-center text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
+                        title="Remove Attribute"
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={16} />
                       </button>
                     </div>
                   ))}

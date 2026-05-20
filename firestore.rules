@@ -1,27 +1,22 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    // 0. Global Safety Net
+    // 1. Master Catch-all Deny
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // Phase 3: Primitive Definition
+        // 2. Global Helpers
     function isSignedIn() {
       return request.auth != null;
     }
-
-    function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
+    
     function isValidId(id) {
       return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function isValidCategoryId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\- ]+$');
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\- &\\(\\)\\/]+$');
     }
 
     function incoming() {
@@ -32,97 +27,100 @@ service cloud.firestore {
       return resource.data;
     }
 
-    // 1. Mandatory Size Enforcements & Global Consistency
+    // 3. Entity Validations
     function isValidTable(data) {
-      return data.keys().hasAll(['id', 'label', 'status']) &&
-             data.keys().size() >= 3 && data.keys().size() <= 4 &&
-             data.id is string && data.id.size() <= 64 &&
-             data.label is string && data.label.size() <= 32 &&
-             data.status in ['available', 'occupied', 'needs-cleaning'] &&
-             (!('currentBillId' in data) || data.currentBillId == null || (data.currentBillId is string && data.currentBillId.size() <= 64));
-    }
-
-    function isValidCategory(data) {
-      return data.keys().hasAll(['name']) &&
-             data.keys().size() == 1 &&
-             data.name is string && data.name.size() <= 64;
+      return data.keys().hasAll(['id', 'label', 'status']) 
+        && data.id is string && data.id.size() <= 64
+        && data.label is string && data.label.size() <= 32
+        && data.status in ['available', 'occupied', 'needs-cleaning']
+        && (data.get('currentBillId', null) == null || data.currentBillId is string)
+        && (data.get('assistanceRequest', null) == null || data.assistanceRequest in ['waiter', 'water', 'bill'])
+        && (data.get('assistanceClearedAt', null) == null || data.assistanceClearedAt is number);
     }
 
     function isValidMenuItem(data) {
-      return data.keys().hasAll(['id', 'name', 'price', 'category']) &&
-             data.id is string && data.id.size() <= 64 &&
-             data.name is string && data.name.size() <= 128 &&
-             data.price is number && data.price >= 0 &&
-             data.category is string && data.category.size() <= 64 &&
-             (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
-             (!('image' in data) || (data.image is string && data.image.size() <= 1048576)) &&
-             (!('customizations' in data) || data.customizations is list) &&
-             (!('isRecommended' in data) || data.isRecommended is bool);
+      return data.keys().hasAll(['id', 'name', 'price', 'category'])
+        && data.id is string && data.id.size() <= 64
+        && data.name is string && data.name.size() <= 100
+        && data.price is number && data.price >= 0
+        && data.category is string && data.category.size() <= 50
+        && (data.get('description', null) == null || (data.description is string && data.description.size() <= 500))
+        && (data.get('image', null) == null || (data.image is string && data.image.size() <= 2000))
+        && (data.get('discount', null) == null || (data.discount is number && data.discount >= 0))
+        && (data.get('discountType', null) == null || (data.discountType in ['percentage', 'fixed']))
+        && (data.get('metadata', null) == null || (data.metadata is map))
+        && (data.get('customizations', null) == null || (data.customizations is list));
     }
 
     function isValidBill(data) {
-      return data.keys().hasAll(['id', 'tableId', 'items', 'status', 'subtotal', 'total', 'createdAt']) &&
-             data.id is string && data.id.size() <= 64 &&
-             data.tableId is string && data.tableId.size() <= 64 &&
-             data.items is list && data.items.size() <= 200 &&
-             data.status in ['open', 'paid'] &&
-             data.subtotal is number && data.subtotal >= 0 &&
-             data.total is number && data.total >= 0 &&
-             data.createdAt is number &&
-             (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 200)) &&
-             (!('customerId' in data) || (data.customerId is string && data.customerId.size() <= 100)) &&
-             (!('paidAt' in data) || (data.paidAt is number)) &&
-             (!('paymentMethod' in data) || (data.paymentMethod in ['cash', 'upi', 'card']));
+      return data.keys().hasAll(['id', 'tableId', 'status', 'subtotal', 'total', 'createdAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.tableId is string && data.tableId.size() <= 64
+        && data.status in ['open', 'paid', 'cancelled']
+        && data.subtotal is number && data.subtotal >= 0
+        && data.total is number && data.total >= 0
+        && data.createdAt is number
+        && (data.get('paymentMethod', null) == null || (data.paymentMethod in ['cash', 'upi', 'card']))
+        && (data.get('customerName', null) == null || (data.customerName is string && data.customerName.size() <= 100))
+        && (data.get('paidAt', null) == null || (data.paidAt is number));
     }
 
     function isValidSettings(data) {
-      return data.keys().hasAll(['restaurantName', 'tagline', 'address', 'upiId', 'logoUrl', 'currency', 'footerText']) &&
-             data.restaurantName is string && data.restaurantName.size() <= 128 &&
-             data.tagline is string && data.tagline.size() <= 128 &&
-             data.address is string && data.address.size() <= 500 &&
-             data.upiId is string && data.upiId.size() <= 128 &&
-             data.logoUrl is string && data.logoUrl.size() <= 1048576 &&
-             data.currency is string && data.currency.size() <= 8 &&
-             data.footerText is string && data.footerText.size() <= 256;
+      return data.keys().hasAll(['restaurantName'])
+        && data.restaurantName is string && data.restaurantName.size() <= 100
+        && (data.get('tagline', null) == null || (data.tagline is string && data.tagline.size() <= 100))
+        && (data.get('address', null) == null || (data.address is string && data.address.size() <= 200))
+        && (data.get('upiId', null) == null || (data.upiId is string && data.upiId.size() <= 100))
+        && (data.get('logoUrl', null) == null || (data.logoUrl is string && data.logoUrl.size() <= 2000))
+        && (data.get('currency', null) == null || (data.currency is string && data.currency.size() <= 10))
+        && (data.get('footerText', null) == null || (data.footerText is string && data.footerText.size() <= 200));
     }
 
-    // Collection Rules
+    // 4. User-isolated Matches
 
-    match /tables/{tableId} {
-      allow read: if isVerified();
-      // Only staff can manage tables
-      allow create, update: if isVerified() && isValidId(tableId) && isValidTable(incoming());
+    match /users/{userId} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+
+      match /tables/{tableId} {
+        allow read: if true;
+        allow create: if isSignedIn() && request.auth.uid == userId && isValidId(tableId) && isValidTable(incoming());
+        allow update: if (isSignedIn() && request.auth.uid == userId && isValidTable(incoming()))
+                      || (isValidTable(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'currentBillId', 'assistanceRequest', 'assistanceClearedAt']));
+        allow delete: if isSignedIn() && request.auth.uid == userId;
+      }
+
+      match /menu/{menuItemId} {
+        allow read: if true;
+        allow create: if isSignedIn() && request.auth.uid == userId && isValidId(menuItemId) && isValidMenuItem(incoming());
+        allow update: if isSignedIn() && request.auth.uid == userId && isValidMenuItem(incoming());
+        allow delete: if isSignedIn() && request.auth.uid == userId;
+      }
+
+      match /categories/{categoryName} {
+        allow read: if true;
+        allow create, update: if isSignedIn() && request.auth.uid == userId && isValidCategoryId(categoryName) && incoming().name == categoryName;
+        allow delete: if isSignedIn() && request.auth.uid == userId;
+      }
+
+      match /bills/{billId} {
+        allow read: if true;
+        allow create: if isValidId(billId) && isValidBill(incoming());
+        allow update: if isValidBill(incoming()) && (
+          // Action: Update Items or Status
+          incoming().createdAt == existing().createdAt
+        );
+        allow delete: if isSignedIn() && request.auth.uid == userId;
+      }
+
+      match /settings/{configId} {
+        allow read: if true;
+        allow write: if isSignedIn() && request.auth.uid == userId && configId == 'config' && isValidSettings(incoming());
+      }
     }
-
-    match /categories/{categoryId} {
-      allow read: if isVerified();
-      allow create, update: if isVerified() && isValidCategoryId(categoryId) && isValidCategory(incoming());
-      allow delete: if isVerified();
-    }
-
-    match /menu/{menuItemId} {
-      allow read: if isVerified();
-      allow create, update: if isVerified() && isValidId(menuItemId) && isValidMenuItem(incoming());
-      allow delete: if isVerified();
-    }
-
-    match /bills/{billId} {
-      allow read: if isVerified();
-      allow create: if isVerified() && isValidId(billId) && isValidBill(incoming()) && incoming().status == 'open';
-      allow update: if isVerified() && isValidBill(incoming()) && (
-        // Action: Update Guest Info (Allowed for both open and paid bills)
-        (incoming().diff(existing()).affectedKeys().hasOnly(['customerName', 'customerId'])) ||
-        // Action: Update Items (only if open)
-        (existing().status == 'open' && incoming().diff(existing()).affectedKeys().hasOnly(['items', 'subtotal', 'total', 'customerName', 'customerId'])) ||
-        // Action: Finalize Payment (Terminal State Locking)
-        (existing().status == 'open' && incoming().status == 'paid' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAt', 'paymentMethod', 'customerName', 'customerId']))
-      );
-      allow delete: if isVerified();
-    }
-
-    match /settings/{configId} {
-      allow read: if isVerified();
-      allow write: if isVerified() && configId == 'config' && isValidSettings(incoming());
+    
+    // Test connection match
+    match /test/connection {
+      allow read: if true;
     }
   }
 }

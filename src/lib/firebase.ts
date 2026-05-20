@@ -148,8 +148,10 @@ export function handleFirestoreError(error: any, operationType: OperationType, p
     }
   }
 
-  // We don't necessarily throw here if we want the app to stay alive and handle state gracefully
-  // but we should log it properly.
+  // CRITICAL: Always throw for diagnosis when permissions fail
+  if (errorCode === 'permission-denied' || errorMessage.includes('permission-denied')) {
+    throw new Error(JSON.stringify(errInfo));
+  }
 }
 
 // CRITICAL CONSTRAINT: When the application initially boots, call getFromServer to test the connection.

@@ -62,6 +62,22 @@ export default function SettingsManager({
     }
   }, [settings]);
 
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 1024 * 1024) { // 1MB limit for firestore document size limits
+        alert("Image size should be less than 1MB");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64String = reader.result as string;
+        setFormData(prev => ({ ...prev, logoUrl: base64String }));
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   const handleSave = async () => {
     setIsSaving(true);
     try {
@@ -159,38 +175,49 @@ export default function SettingsManager({
                             <label className="cursor-pointer p-2 bg-white rounded-full">
                               <ImageIcon size={16} className="text-gray-600" />
                               <input 
-                                type="text" 
+                                type="file" 
+                                accept="image/*"
                                 className="hidden" 
-                                placeholder="Logo URL"
-                                value={formData.logoUrl}
-                                onChange={(e) => setFormData(prev => ({ ...prev, logoUrl: e.target.value }))}
+                                onChange={handleLogoUpload}
                               />
                             </label>
                           </div>
                         </div>
-                        <div>
+                        <div className="flex-grow">
                           <h3 className="font-bold text-gray-900">Restaurant Logo</h3>
-                          <p className="text-[10px] text-gray-400 uppercase font-black tracking-widest mt-1">Image URL preferred</p>
-                          <input 
-                            type="text" 
-                            placeholder="https://..."
-                            className="mt-2 w-full bg-gray-50 border-gray-100 rounded-lg text-xs p-2 focus:ring-orange-500 focus:border-orange-500"
-                            value={formData.logoUrl}
-                            onChange={(e) => setFormData(prev => ({ ...prev, logoUrl: e.target.value }))}
-                          />
+                          <p className="text-[10px] text-gray-400 uppercase font-black tracking-widest mt-1">Upload a photo or paste a URL</p>
+                          <div className="flex gap-2 mt-2">
+                            <input 
+                              type="text" 
+                              placeholder="https://..."
+                              className="flex-1 bg-gray-50 border-gray-100 rounded-lg text-xs p-2 focus:ring-orange-500 focus:border-orange-500 outline-none"
+                              value={formData.logoUrl}
+                              onChange={(e) => setFormData(prev => ({ ...prev, logoUrl: e.target.value }))}
+                            />
+                            {formData.logoUrl && (
+                              <button 
+                                type="button"
+                                onClick={() => setFormData(prev => ({ ...prev, logoUrl: '' }))}
+                                className="p-2 border border-red-100 hover:bg-red-50 text-red-500 rounded-lg transition-colors shrink-0"
+                                title="Remove Logo"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
 
                       <div className="grid gap-4">
-                        <div className="space-y-1.5">
-                          <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-2">
+                        <div className="space-y-1.5 p-4 bg-orange-50/50 rounded-[2rem] border border-orange-100/50 shadow-sm transition-all focus-within:shadow-md focus-within:border-orange-200">
+                          <label className="text-[10px] font-black uppercase tracking-widest text-orange-600 flex items-center gap-2 px-1">
                             <Store size={12} />
-                            Restaurant Name
+                            Primary Restaurant Name
                           </label>
                           <input 
                             type="text" 
-                            className="w-full bg-gray-50 border-gray-100 rounded-2xl px-4 py-3 text-sm font-bold focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all outline-none"
-                            placeholder="Resto Bill"
+                            className="w-full bg-white border-transparent rounded-2xl px-4 py-4 text-lg font-black italic focus:ring-0 focus:border-transparent transition-all outline-none placeholder:text-gray-200 text-[#1A1A1A]"
+                            placeholder="e.g. My Awesome Bistro"
                             value={formData.restaurantName}
                             onChange={(e) => setFormData(prev => ({ ...prev, restaurantName: e.target.value }))}
                           />

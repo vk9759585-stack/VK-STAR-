@@ -12,9 +12,10 @@ interface TableCardProps {
   onClick: () => void;
   onClean?: () => void;
   customerName?: string;
+  ownerId?: string;
 }
 
-export function TableCard({ table, settings, isActive, onClick, onClean, customerName }: TableCardProps) {
+export function TableCard({ table, settings, isActive, onClick, onClean, customerName, ownerId }: TableCardProps) {
   const restaurantName = settings?.restaurantName || 'Resto Bill';
   const isOccupied = table.status === 'occupied';
   const isCleaning = table.status === 'needs-cleaning';
@@ -22,7 +23,7 @@ export function TableCard({ table, settings, isActive, onClick, onClean, custome
   const [showFullQR, setShowFullQR] = useState(false);
   const qrRef = useRef<HTMLDivElement>(null);
 
-  const tableUrl = `${window.location.origin}/?table=${table.id}`;
+  const tableUrl = `${window.location.origin}/?table=${table.id}${ownerId ? `&owner=${ownerId}` : ''}`;
 
   const toggleQR = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -138,7 +139,7 @@ export function TableCard({ table, settings, isActive, onClick, onClean, custome
           {table.status.replace('-', ' ')}
         </div>
 
-        {isCleaning && (
+        {table.status === 'needs-cleaning' && (
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -150,7 +151,27 @@ export function TableCard({ table, settings, isActive, onClick, onClean, custome
           </button>
         )}
 
-        {isOccupied && !isActive && (
+        {table.assistanceRequest && (
+          <button
+            onClick={async (e) => {
+              e.stopPropagation();
+              const { doc, updateDoc } = await import('firebase/firestore');
+              const { db } = await import('../lib/firebase');
+              const targetUid = ownerId || localStorage.getItem('last_owner_id');
+              if (targetUid) {
+                await updateDoc(doc(db, 'users', targetUid, 'tables', table.id), {
+                  assistanceRequest: null,
+                  assistanceClearedAt: Date.now()
+                });
+              }
+            }}
+            className="mt-2 px-3 py-1 bg-amber-500 text-white text-[8px] lg:text-[10px] font-bold uppercase tracking-widest rounded-lg hover:bg-amber-600 transition-all active:scale-95 shadow-lg shadow-amber-500/25 z-20"
+          >
+            Clear Alert ({table.assistanceRequest})
+          </button>
+        )}
+
+        {isOccupied && !isActive && !table.assistanceRequest && (
           <div className="absolute top-8 right-2 lg:top-10 lg:right-4 text-orange-500">
             <motion.div
               animate={{ y: [0, -4, 0] }}
@@ -158,6 +179,15 @@ export function TableCard({ table, settings, isActive, onClick, onClean, custome
             >
               <BookOpen size={14} />
             </motion.div>
+          </div>
+        )}
+
+        {table.assistanceRequest && (
+          <div className="absolute inset-0 bg-amber-500-[0.04] border-2 border-amber-400 rounded-2xl lg:rounded-3xl animate-pulse pointer-events-none flex items-center justify-center">
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 px-2 py-0.5 bg-amber-500 text-white rounded-full text-[7px] font-black uppercase tracking-widest flex items-center gap-1 shadow-lg shadow-amber-500/20">
+              <span className="w-1 h-1 bg-white rounded-full animate-ping" />
+              🛎️ Call {table.assistanceRequest}
+            </div>
           </div>
         )}
       </motion.div>
